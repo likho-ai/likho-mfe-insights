@@ -1,5 +1,5 @@
 /**
- * The insights app: the day's calls with what the model said about each one - the summary, the
+ * The insights app: the period's (or one day's) calls with what the model said about each one - the summary, the
  * customer's mood and the auditor's score - and the same numbers by agent and by campaign.
  * Exposed to the shell as ./App; mounted at /insights. Everyone sees it.
  */
@@ -98,7 +98,8 @@ const PERIODS: [number, string][] = [
 
 export default function App() {
   const [params, setParams] = useSearchParams();
-  const day = params.get('day') || today();
+  // No day chosen: the numbers and the calls cover the whole period, as the dashboard does.
+  const day = params.get('day') ?? '';
   const campaign = params.get('campaign') ?? '';
   const agent = params.get('agent') ?? '';
   const asked = Number(params.get('days'));
@@ -109,7 +110,12 @@ export default function App() {
     else next.delete(key);
     setParams(next, { replace: true });
   };
-  const bounds = dayBounds(day);
+  const period = useMemo(() => lastDays(days), [days]);
+  const bounds = day ? dayBounds(day) : period;
+  const periodLabel = PERIODS.find(([d]) => d === days)?.[1] ?? `Last ${days} days`;
+  const span = day
+    ? new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'long' })
+    : periodLabel;
   const filter: RecordingFilter = {
     ...bounds,
     campaign: campaign || undefined,
@@ -119,7 +125,6 @@ export default function App() {
   const calls = useRecordingsWithInsights(filter, 100);
   // The campaigns and agents to choose from come from the dashboard's period, with their
   // counts, so the lists are there even on a day without calls.
-  const period = useMemo(() => lastDays(days), [days]);
   const campaigns = useRecordingFacets('campaign', period);
   const agents = useRecordingFacets('agent', { ...period, campaign: campaign || undefined });
   const items = useMemo(() => calls.data?.items ?? [], [calls.data]);
@@ -133,7 +138,7 @@ export default function App() {
       <div>
         <h1 className="text-3xl font-bold">Insights</h1>
         <p className="mt-1 max-w-2xl text-ink-2">
-          What the model says about the day&apos;s calls: a summary of each, the customer&apos;s mood, and the
+          What the model says about the calls: a summary of each, the customer&apos;s mood, and the
           auditor&apos;s form pre-filled with a score. Open a call to read the checks beside its transcript.
         </p>
         {off && (
@@ -160,7 +165,28 @@ export default function App() {
         </label>
         <label className="grid gap-1 text-sm">
           <span className="text-ink-2">Day</span>
-          <input type="date" value={day} onChange={(e) => set('day', e.target.value)} className={field} />
+          <span className="flex gap-2">
+            <input
+              type="date"
+              value={day}
+              max={today()}
+              onChange={(e) => set('day', e.target.value)}
+              className={field}
+              aria-describedby="day-hint"
+            />
+            {day && (
+              <button
+                type="button"
+                onClick={() => set('day', '')}
+                className="text-sm text-link hover:underline"
+              >
+                Any day
+              </button>
+            )}
+          </span>
+          <span id="day-hint" className="sr-only">
+            Leave empty for the whole period
+          </span>
         </label>
         <label className="grid gap-1 text-sm">
           <span className="text-ink-2">Campaign</span>
@@ -188,8 +214,8 @@ export default function App() {
 
       <Dashboard days={days} facts={{ campaign: campaign || undefined, agent: agent || undefined }} />
 
-      <h2 className="text-xl font-bold">The day</h2>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="The day in numbers">
+      <h2 className="text-xl font-bold">{span}</h2>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label={`${span} in numbers`}>
         <Stat label="Calls" value={String(numbers.calls)} />
         <Stat label="Analysed" value={String(numbers.analysed)} />
         <Stat label="Average score" value={numbers.score === null ? '–' : `${Math.round(numbers.score)}%`} />
@@ -214,7 +240,9 @@ export default function App() {
             {calls.error.message}
           </p>
         ) : items.length === 0 ? (
-          <p className="mt-3 text-sm text-ink-2">No calls on this day.</p>
+          <p className="mt-3 text-sm text-ink-2">
+            {day ? 'No calls on this day.' : 'No calls in this period.'}
+          </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-sm" aria-label="Calls">
@@ -262,7 +290,9 @@ export default function App() {
               </tbody>
             </table>
             {calls.data?.hasMore && (
-              <p className="mt-3 text-sm text-ink-3">The first 100 calls of the day are shown.</p>
+              <p className="mt-3 text-sm text-ink-3">
+                The newest 100 calls are shown and counted; choose a day or a campaign to see the others.
+              </p>
             )}
           </div>
         )}
