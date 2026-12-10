@@ -42,6 +42,17 @@ const PERIODS: [number, string][] = [
   [730, 'Last 2 years'],
 ];
 
+/**
+ * The values to choose from, with the one chosen first when the list does not have it (a link from
+ * elsewhere, or a value without calls in the period), so the select shows what the data is narrowed by.
+ */
+function withCurrent(values: { value: string; count: number }[] | undefined, current: string) {
+  const known = values ?? [];
+  return current && !known.some((v) => v.value === current)
+    ? [{ value: current, count: 0 }, ...known]
+    : known;
+}
+
 export default function App() {
   const [params, setParams] = useSearchParams();
   // No day chosen: the numbers and the calls cover the whole period, as the dashboard does.
@@ -54,6 +65,8 @@ export default function App() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
+    // The agents to choose from are the campaign's: a new campaign starts again at any agent.
+    if (key === 'campaign') next.delete('agent');
     setParams(next, { replace: true });
   };
   const period = useMemo(() => lastDays(days), [days]);
@@ -137,9 +150,10 @@ export default function App() {
           <span className="text-ink-2">Campaign</span>
           <select value={campaign} onChange={(e) => set('campaign', e.target.value)} className={field}>
             <option value="">Any campaign</option>
-            {(campaigns.data ?? []).map((f) => (
+            {withCurrent(campaigns.data, campaign).map((f) => (
               <option key={f.value} value={f.value}>
-                {f.value} ({f.count})
+                {f.value}
+                {f.count ? ` (${f.count})` : ''}
               </option>
             ))}
           </select>
@@ -148,9 +162,10 @@ export default function App() {
           <span className="text-ink-2">Agent</span>
           <select value={agent} onChange={(e) => set('agent', e.target.value)} className={field}>
             <option value="">Any agent</option>
-            {(agents.data ?? []).map((f) => (
+            {withCurrent(agents.data, agent).map((f) => (
               <option key={f.value} value={f.value}>
-                {f.value} ({f.count})
+                {f.value}
+                {f.count ? ` (${f.count})` : ''}
               </option>
             ))}
           </select>

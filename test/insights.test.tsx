@@ -278,6 +278,36 @@ describe('the insights page', () => {
     );
   });
 
+  it('shows an agent the lists do not have, and drops the agent when the campaign changes', async () => {
+    const { client, calls } = fakeApi({
+      Me: () => ({ me: person }),
+      ...analytics,
+      ...status,
+      AnalyticsCalls: someCalls,
+      RecordingFacets: (v) => ({
+        recordingFacets:
+          v.key === 'campaign'
+            ? [
+                { value: 'sale', count: 2 },
+                { value: 'support', count: 1 },
+              ]
+            : [{ value: 'asha', count: 2 }],
+      }),
+    });
+    renderAt('/insights?agent=meera', <App />, client);
+    const agent = screen.getByLabelText('Agent');
+    await waitFor(() => expect(within(agent).getAllByRole('option')).toHaveLength(3));
+    // The data is narrowed by meera, and the select says so rather than falling back to "Any agent".
+    expect(agent).toHaveValue('meera');
+    expect(within(agent).getByRole('option', { name: 'meera' })).toBeInTheDocument();
+
+    await userEvent.setup().selectOptions(screen.getByLabelText('Campaign'), 'sale');
+    await waitFor(() =>
+      expect(asked(calls, 'AnalyticsCalls').at(-1)!.facts).toEqual({ campaign: 'sale', agent: undefined }),
+    );
+    expect(agent).toHaveValue('');
+  });
+
   it('says when insights are off, and when the window has no calls', async () => {
     const { client } = fakeApi({
       Me: () => ({ me: person }),

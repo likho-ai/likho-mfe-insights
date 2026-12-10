@@ -11,7 +11,7 @@ import {
   type AnalyticsSort,
   type AnalyticsWindow,
 } from '@likho-ai/web-sdk';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 const card = 'rounded-card border border-line bg-surface p-5 shadow-card';
@@ -99,6 +99,10 @@ export function Pager({
   busy?: boolean;
 }) {
   const pages = Math.max(1, Math.ceil(total / size));
+  // When the total drops the page may be past the end: go to the last one there is.
+  useEffect(() => {
+    if (total > 0 && page >= pages) onPage(pages - 1);
+  }, [total, page, pages, onPage]);
   const from = total === 0 ? 0 : page * size + 1;
   const to = Math.min(total, (page + 1) * size);
   const button =
