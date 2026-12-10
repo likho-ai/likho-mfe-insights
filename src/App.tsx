@@ -86,11 +86,23 @@ function groupBy(items: RecordingWithInsights[], key: string): { name: string; n
     .sort((a, b) => b.numbers.calls - a.numbers.calls || a.name.localeCompare(b.name));
 }
 
+/** The periods the dashboard and the lists of campaigns and agents can cover, in days. */
+const PERIODS: [number, string][] = [
+  [7, 'Last 7 days'],
+  [14, 'Last 14 days'],
+  [30, 'Last 30 days'],
+  [90, 'Last 3 months'],
+  [365, 'Last year'],
+  [730, 'Last 2 years'],
+];
+
 export default function App() {
   const [params, setParams] = useSearchParams();
   const day = params.get('day') || today();
   const campaign = params.get('campaign') ?? '';
   const agent = params.get('agent') ?? '';
+  const asked = Number(params.get('days'));
+  const days = PERIODS.some(([d]) => d === asked) ? asked : 14;
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -105,11 +117,11 @@ export default function App() {
   };
   const status = useInsightsStatus();
   const calls = useRecordingsWithInsights(filter, 100);
-  // The campaigns and agents to choose from come from the last two weeks (the dashboard's
-  // window), with their counts, so the lists are there even on a day without calls.
-  const fortnight = useMemo(() => lastDays(14), []);
-  const campaigns = useRecordingFacets('campaign', fortnight);
-  const agents = useRecordingFacets('agent', { ...fortnight, campaign: campaign || undefined });
+  // The campaigns and agents to choose from come from the dashboard's period, with their
+  // counts, so the lists are there even on a day without calls.
+  const period = useMemo(() => lastDays(days), [days]);
+  const campaigns = useRecordingFacets('campaign', period);
+  const agents = useRecordingFacets('agent', { ...period, campaign: campaign || undefined });
   const items = useMemo(() => calls.data?.items ?? [], [calls.data]);
   const numbers = useMemo(() => summarise(items), [items]);
   const byAgent = useMemo(() => groupBy(items, 'agent'), [items]);
@@ -132,6 +144,20 @@ export default function App() {
       </div>
 
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => e.preventDefault()}>
+        <label className="grid gap-1 text-sm">
+          <span className="text-ink-2">Period</span>
+          <select
+            value={String(days)}
+            onChange={(e) => set('days', e.target.value === '14' ? '' : e.target.value)}
+            className={field}
+          >
+            {PERIODS.map(([d, label]) => (
+              <option key={d} value={String(d)}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="grid gap-1 text-sm">
           <span className="text-ink-2">Day</span>
           <input type="date" value={day} onChange={(e) => set('day', e.target.value)} className={field} />
@@ -160,7 +186,7 @@ export default function App() {
         </label>
       </form>
 
-      <Dashboard facts={{ campaign: campaign || undefined, agent: agent || undefined }} />
+      <Dashboard days={days} facts={{ campaign: campaign || undefined, agent: agent || undefined }} />
 
       <h2 className="text-xl font-bold">The day</h2>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="The day in numbers">
