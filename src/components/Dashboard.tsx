@@ -1,18 +1,14 @@
-/** The last two weeks in numbers: calls and minutes a day, speed, languages, moods, the QA score, and the agents and campaigns. */
+/** The last two weeks in numbers: calls and minutes a day, speed, languages, moods, and the QA score. The agents and campaigns are the paged tables under it. */
 import {
   lastDays,
-  useAnalyticsBreakdown,
   useAnalyticsOverview,
   useAnalyticsTimeseries,
   type AnalyticsFacts,
-  type AnalyticsRow,
 } from '@likho-ai/web-sdk';
 import { useMemo } from 'react';
 import { Bars, Mix } from './Bars';
 
 const card = 'rounded-card border border-line bg-surface p-5 shadow-card';
-const th = 'px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-3';
-const td = 'px-3 py-2 align-top';
 
 const SENTIMENT: Record<string, string> = {
   positive: 'Positive',
@@ -31,8 +27,6 @@ export function Dashboard({ facts, days = 14 }: { facts: AnalyticsFacts; days?: 
   const calls = useAnalyticsTimeseries('calls', window, facts);
   const minutes = useAnalyticsTimeseries('minutes', window, facts);
   const score = useAnalyticsTimeseries('score', window, facts);
-  const agents = useAnalyticsBreakdown('agent', window, facts, 10);
-  const campaigns = useAnalyticsBreakdown('campaign', window, facts, 10);
   const o = overview.data;
 
   return (
@@ -94,11 +88,6 @@ export function Dashboard({ facts, days = 14 }: { facts: AnalyticsFacts; days?: 
           />
         </div>
       </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Breakdown title={`Agents, last ${days} days`} rows={agents.data ?? []} />
-        <Breakdown title={`Campaigns, last ${days} days`} rows={campaigns.data ?? []} />
-      </div>
     </section>
   );
 }
@@ -110,46 +99,5 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
       <dd className="mt-1 text-2xl font-bold">{value}</dd>
       {note && <dd className="text-xs text-ink-3">{note}</dd>}
     </div>
-  );
-}
-
-function Breakdown({ title, rows }: { title: string; rows: AnalyticsRow[] }) {
-  const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  return (
-    <section className={card} aria-labelledby={id}>
-      <h3 id={id} className="font-bold">
-        {title}
-      </h3>
-      {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-ink-2">Nothing yet.</p>
-      ) : (
-        <table className="mt-3 w-full text-sm" aria-label={title}>
-          <thead>
-            <tr className="border-b border-line">
-              <th className={th}>Name</th>
-              <th className={`${th} text-right`}>Calls</th>
-              <th className={`${th} text-right`}>Minutes</th>
-              <th className={`${th} text-right`}>Analysed</th>
-              <th className={`${th} text-right`}>Score</th>
-              <th className={`${th} text-right`}>Negative</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.key} className="border-b border-line last:border-0">
-                <td className={td}>{r.key}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{r.calls}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{one(r.minutes)}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{r.analysed}</td>
-                <td className={`${td} text-right font-mono text-xs`}>
-                  {r.analysed > 0 ? percent(r.score) : '–'}
-                </td>
-                <td className={`${td} text-right font-mono text-xs`}>{r.negative}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
   );
 }
