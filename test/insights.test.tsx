@@ -78,52 +78,74 @@ const analytics = {
       { at: '2026-09-23T00:00:00.000Z', value: v.metric === 'score' ? 0.9 : 20 },
     ],
   }),
-  AnalyticsBreakdown: (v: Record<string, unknown>) => ({
-    analyticsBreakdown:
-      v.by === 'agent'
-        ? [
-            {
-              key: 'asha',
-              calls: 150,
-              transcribed: 150,
-              minutes: 300,
-              analysed: 80,
-              score: 0.85,
-              negative: 10,
-            },
-            {
-              key: 'ravi',
-              calls: 90,
-              transcribed: 80,
-              minutes: 212.5,
-              analysed: 40,
-              score: 0.76,
-              negative: 10,
-            },
-          ]
-        : [
-            {
-              key: 'sale',
-              calls: 240,
-              transcribed: 230,
-              minutes: 512.5,
-              analysed: 120,
-              score: 0.82,
-              negative: 20,
-            },
-          ],
+  AnalyticsBreakdownPage: (v: Record<string, unknown>) => ({
+    analyticsBreakdownPage: {
+      total: v.by === 'agent' ? 2 : 1,
+      rows:
+        v.by === 'agent'
+          ? [
+              {
+                key: 'asha',
+                calls: 150,
+                transcribed: 150,
+                minutes: 300,
+                analysed: 80,
+                score: 0.85,
+                negative: 10,
+              },
+              {
+                key: 'ravi',
+                calls: 90,
+                transcribed: 80,
+                minutes: 212.5,
+                analysed: 40,
+                score: 0.76,
+                negative: 10,
+              },
+            ]
+          : [
+              {
+                key: 'sale',
+                calls: 240,
+                transcribed: 230,
+                minutes: 512.5,
+                analysed: 120,
+                score: 0.82,
+                negative: 20,
+              },
+            ],
+    },
   }),
 };
 
+const status = {
+  InsightsStatus: () => ({
+    insightsStatus: { enabled: true, model: 'fake/one', formVersion: 'example-1' },
+  }),
+};
+
+/** Sixty calls in the window; the page the client asked for carries these three. */
+const someCalls = () => ({
+  analyticsCalls: {
+    total: 60,
+    items: [
+      call('rec_1', 'asha', 'sale', insights('Ordered Ashwagandha; delivery in two days.', 'positive', 16)),
+      call('rec_2', 'asha', 'sale', insights('Complained that the parcel is late.', 'negative', 8)),
+      call('rec_3', 'ravi', 'support', null),
+    ],
+  },
+});
+
+const asked = (calls: { name: string; variables: unknown }[], name: string) =>
+  calls.filter((c) => c.name === name).map((c) => c.variables as Record<string, unknown>);
+
 describe('the insights page', () => {
-  it('shows the last two weeks in numbers, charts and tables', async () => {
+  it('shows the period in numbers, charts and the agents and campaigns, counted on the server', async () => {
     const { client, calls } = fakeApi({
       Me: () => ({ me: person }),
       ...analytics,
-      InsightsStatus: () => ({
-        insightsStatus: { enabled: true, model: 'fake/one', formVersion: 'example-1' },
-      }),
-      RecordingsWithInsights: () => ({ recordings: { items: [], hasMore: false, endCursor: null } }),
+      ...status,
+      AnalyticsCalls: () => ({ analyticsCalls: { total: 0, items: [] } }),
       RecordingFacets: () => ({ recordingFacets: [] }),
     });
     renderAt('/insights?campaign=sale', <App />, client);
@@ -139,40 +161,33 @@ describe('the insights page', () => {
     expect(
       screen.getByRole('img', { name: 'Moods: Positive 67%, Negative 17%, Neutral 17%' }),
     ).toBeInTheDocument();
-    const agents = within(await screen.findByRole('table', { name: 'Agents, last 14 days' }))
+    const period = screen.getByLabelText('Last 14 days in numbers');
+    expect(period).toHaveTextContent('Negative calls20');
+    const agents = within(await screen.findByRole('table', { name: 'By agent' }))
       .getAllByRole('row')
       .slice(1);
     expect(agents[0]!.textContent).toMatch(/^asha\s*150\s*300\s*80\s*85%\s*10$/);
-    // The campaign from the address narrows the numbers too.
-    const asked = calls.find((c) => c.name === 'AnalyticsOverview')!.variables as {
-      facts: { campaign?: string };
-    };
-    expect(asked.facts).toEqual({ campaign: 'sale', agent: undefined });
+    expect(screen.getByRole('navigation', { name: 'By agent pages' })).toHaveTextContent(
+      '1–2 of 2 · page 1 of 1',
+    );
+    expect(await screen.findByText('No calls in this window.')).toBeInTheDocument();
+    // The campaign from the address narrows the numbers and the tables.
+    expect(asked(calls, 'AnalyticsOverview')[0]!.facts).toEqual({ campaign: 'sale', agent: undefined });
+    expect(asked(calls, 'AnalyticsBreakdownPage')[0]).toMatchObject({
+      facts: { campaign: 'sale' },
+      first: 10,
+      offset: 0,
+      sort: 'calls',
+      ascending: false,
+    });
   });
 
-  it('lists the day’s calls with their mood and score, and the numbers by agent and campaign', async () => {
+  it('pages and sorts the calls on the server', async () => {
     const { client, calls } = fakeApi({
       Me: () => ({ me: person }),
       ...analytics,
-      InsightsStatus: () => ({
-        insightsStatus: { enabled: true, model: 'fake/one', formVersion: 'example-1' },
-      }),
-      RecordingsWithInsights: () => ({
-        recordings: {
-          items: [
-            call(
-              'rec_1',
-              'asha',
-              'sale',
-              insights('Ordered Ashwagandha; delivery in two days.', 'positive', 16),
-            ),
-            call('rec_2', 'asha', 'sale', insights('Complained that the parcel is late.', 'negative', 8)),
-            call('rec_3', 'ravi', 'support', null),
-          ],
-          hasMore: false,
-          endCursor: 'rec_3',
-        },
-      }),
+      ...status,
+      AnalyticsCalls: someCalls,
       RecordingFacets: (v) => ({
         recordingFacets:
           v.key === 'campaign'
@@ -187,6 +202,7 @@ describe('the insights page', () => {
       }),
     });
     renderAt('/insights?day=2026-10-05', <App />, client);
+    const user = userEvent.setup();
 
     const table = await screen.findByRole('table', { name: 'Calls' });
     const rows = within(table).getAllByRole('row').slice(1);
@@ -200,50 +216,108 @@ describe('the insights page', () => {
     );
     expect(rows[2]).toHaveTextContent('Not analysed');
 
-    // The day: three calls, two analysed, scores of 80% and 40%, one negative.
-    const numbers = screen.getByLabelText('The day in numbers');
-    expect(numbers).toHaveTextContent('Calls3');
-    expect(numbers).toHaveTextContent('Analysed2');
-    expect(numbers).toHaveTextContent('Average score60%');
-    expect(numbers).toHaveTextContent('Negative calls1');
-    const agents = within(screen.getByRole('table', { name: 'By agent' }))
-      .getAllByRole('row')
-      .slice(1);
-    expect(agents[0]).toHaveTextContent('asha');
-    expect(agents[0]!.textContent).toMatch(/asha\s*2\s*2\s*60%\s*1/);
-    expect(agents[1]!.textContent).toMatch(/ravi\s*1\s*0\s*–\s*0/);
-    const campaigns = within(screen.getByRole('table', { name: 'By campaign' }))
-      .getAllByRole('row')
-      .slice(1);
-    expect(campaigns[0]!.textContent).toMatch(/^sale\s*2\s*2\s*60%\s*1$/);
-    expect(campaigns[1]!.textContent).toMatch(/^support\s*1\s*0\s*–\s*0$/);
+    // The day's bounds went to the API, in the browser's zone, newest first, 25 a page.
+    const first = asked(calls, 'AnalyticsCalls')[0]!;
+    expect(first).toMatchObject({
+      since: new Date('2026-10-05T00:00:00').toISOString(),
+      until: new Date('2026-10-06T00:00:00').toISOString(),
+      first: 25,
+      offset: 0,
+      sort: 'callTime',
+      ascending: false,
+    });
+    const pages = screen.getByRole('navigation', { name: 'Calls pages' });
+    expect(pages).toHaveTextContent('1–25 of 60 · page 1 of 3');
+    expect(within(table).getByRole('columnheader', { name: /Time/ })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
 
-    // The day's bounds went to the API, in the browser's zone.
-    const asked = calls.find((c) => c.name === 'RecordingsWithInsights')!.variables as {
-      filter: { since: string; until: string };
-    };
-    expect(asked.filter.since).toBe(new Date('2026-10-05T00:00:00').toISOString());
-    expect(asked.filter.until).toBe(new Date('2026-10-06T00:00:00').toISOString());
+    // Next asks for the second page.
+    await user.click(within(pages).getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(asked(calls, 'AnalyticsCalls').at(-1)).toMatchObject({ offset: 25 }));
+    expect(pages).toHaveTextContent('26–50 of 60 · page 2 of 3');
 
-    // Choosing an agent narrows the calls, in the address too.
-    await userEvent.setup().selectOptions(screen.getByLabelText('Agent'), 'ravi');
+    // A column sorts from the first page: scores highest first, then the other way round.
+    await user.click(within(table).getByRole('button', { name: /Score/ }));
     await waitFor(() =>
-      expect(calls.filter((c) => c.name === 'RecordingsWithInsights').at(-1)!.variables).toMatchObject({
-        filter: { agent: 'ravi' },
+      expect(asked(calls, 'AnalyticsCalls').at(-1)).toMatchObject({
+        sort: 'score',
+        ascending: false,
+        offset: 0,
+      }),
+    );
+    await user.click(within(table).getByRole('button', { name: /Score/ }));
+    await waitFor(() =>
+      expect(asked(calls, 'AnalyticsCalls').at(-1)).toMatchObject({ sort: 'score', ascending: true }),
+    );
+    expect(within(table).getByRole('columnheader', { name: /Score/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+    // Names read A to Z first.
+    await user.click(within(table).getByRole('button', { name: /Agent/ }));
+    await waitFor(() =>
+      expect(asked(calls, 'AnalyticsCalls').at(-1)).toMatchObject({ sort: 'agent', ascending: true }),
+    );
+
+    // More rows a page.
+    await user.selectOptions(within(pages).getByLabelText('Rows'), '100');
+    await waitFor(() =>
+      expect(asked(calls, 'AnalyticsCalls').at(-1)).toMatchObject({ first: 100, offset: 0 }),
+    );
+
+    // Choosing an agent narrows the calls, in the address too, from the first page.
+    await user.selectOptions(screen.getByLabelText('Agent'), 'ravi');
+    await waitFor(() =>
+      expect(asked(calls, 'AnalyticsCalls').at(-1)).toMatchObject({
+        facts: { agent: 'ravi' },
+        offset: 0,
+        sort: 'callTime',
       }),
     );
   });
 
-  it('says when insights are off, and when the day has no calls', async () => {
+  it('shows an agent the lists do not have, and drops the agent when the campaign changes', async () => {
+    const { client, calls } = fakeApi({
+      Me: () => ({ me: person }),
+      ...analytics,
+      ...status,
+      AnalyticsCalls: someCalls,
+      RecordingFacets: (v) => ({
+        recordingFacets:
+          v.key === 'campaign'
+            ? [
+                { value: 'sale', count: 2 },
+                { value: 'support', count: 1 },
+              ]
+            : [{ value: 'asha', count: 2 }],
+      }),
+    });
+    renderAt('/insights?agent=meera', <App />, client);
+    const agent = screen.getByLabelText('Agent');
+    await waitFor(() => expect(within(agent).getAllByRole('option')).toHaveLength(3));
+    // The data is narrowed by meera, and the select says so rather than falling back to "Any agent".
+    expect(agent).toHaveValue('meera');
+    expect(within(agent).getByRole('option', { name: 'meera' })).toBeInTheDocument();
+
+    await userEvent.setup().selectOptions(screen.getByLabelText('Campaign'), 'sale');
+    await waitFor(() =>
+      expect(asked(calls, 'AnalyticsCalls').at(-1)!.facts).toEqual({ campaign: 'sale', agent: undefined }),
+    );
+    expect(agent).toHaveValue('');
+  });
+
+  it('says when insights are off, and when the window has no calls', async () => {
     const { client } = fakeApi({
       Me: () => ({ me: person }),
       ...analytics,
       InsightsStatus: () => ({ insightsStatus: { enabled: false, model: '', formVersion: 'example-1' } }),
-      RecordingsWithInsights: () => ({ recordings: { items: [], hasMore: false, endCursor: null } }),
+      AnalyticsCalls: () => ({ analyticsCalls: { total: 0, items: [] } }),
       RecordingFacets: () => ({ recordingFacets: [] }),
     });
     renderAt('/insights', <App />, client);
     expect(await screen.findByRole('status')).toHaveTextContent('no model is configured');
-    expect(await screen.findByText('No calls on this day.')).toBeInTheDocument();
+    expect(await screen.findByText('No calls in this window.')).toBeInTheDocument();
   });
 });
